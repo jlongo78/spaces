@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { AGENT_TYPES } from '@/lib/agents';
 
 import type { PaneData } from '@/lib/db/queries';
+import { registerOsc52Clipboard } from '@/lib/terminal/osc52';
 import 'xterm/css/xterm.css';
 
 const WS_PATH = process.env.NEXT_PUBLIC_WS_PATH;
@@ -199,6 +200,8 @@ export function TerminalPane({ pane, onClose, onUpdate, onDuplicate, isMaximized
     const webLinksAddon = new WebLinksAddon();
     term.loadAddon(fitAddon);
     term.loadAddon(webLinksAddon);
+    // TUI programs (e.g. Claude Code fullscreen, tmux) copy via OSC 52
+    registerOsc52Clipboard(term);
 
     // Defer open by one frame so the container has layout dimensions (fixes Windows xterm crash)
     await new Promise<void>((resolve) => requestAnimationFrame(() => {
