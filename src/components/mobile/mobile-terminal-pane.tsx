@@ -6,6 +6,7 @@ import { MobileTerminalInput } from './mobile-terminal-input';
 import { useIdleDetection } from '@/hooks/use-idle-detection';
 import type { IdleState } from '@/hooks/use-idle-detection';
 import type { PaneData } from '@/lib/db/queries';
+import { registerOsc52Clipboard } from '@/lib/terminal/osc52';
 import 'xterm/css/xterm.css';
 
 const WS_PATH = process.env.NEXT_PUBLIC_WS_PATH;
@@ -92,6 +93,8 @@ export function MobileTerminalPane({ pane, terminalToken, isVisible, onIdleChang
     const webLinksAddon = new WebLinksAddon();
     term.loadAddon(fitAddon);
     term.loadAddon(webLinksAddon);
+    // TUI programs (e.g. Claude Code fullscreen, tmux) copy via OSC 52
+    registerOsc52Clipboard(term);
 
     term.open(termRef.current);
     try { fitAddon.fit(); } catch { /* dimensions may be wrong — corrected below */ }
