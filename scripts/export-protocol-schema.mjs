@@ -4,54 +4,55 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { z } = require('zod');
-const { zodToJsonSchema } = require('zod-to-json-schema');
 const { PROTOCOL_VERSION, schemas } = require('../bin/lib/runtime/protocol.js');
 
-// None of these Zod schemas use .strict() — the server tolerates and
-// silently strips unknown request keys, including future additive v1
-// protocol fields. zod-to-json-schema's default for a plain (non-strict)
-// z.object is still `additionalProperties: false`, which would make
-// third-party validators (and a future generated Rust client) hard-reject
-// payloads the server actually accepts. `removeAdditionalStrategy: 'strict'`
-// makes it emit the server's real, lenient contract instead.
+// The exported document is a contract: third-party validators and the
+// terminal client's generated Rust types (tui/crates/spaces-proto/build.rs)
+// are built from it. It is generated with zod's own JSON Schema support,
+// and the `override` hook below keeps it the contract it has always been:
 //
-// `$refStrategy: 'root'` alone is not enough to dedupe shared subschemas
-// here: each entry used to come from its own independent `zodToJsonSchema`
-// call, and within a single call a subschema only gets hoisted into a `$ref`
-// when *that call* encounters it more than once. `PaneInfo` appears exactly
-// once inside `Snapshot`'s own tree — the fact that `PaneInfo` is *also*
-// exported as its own top-level schema was invisible to Snapshot's call, so
-// it was still fully inlined as an anonymous, unnamed duplicate (which a
-// downstream Rust codegen step then has to invent a synthetic name for,
-// e.g. `SnapshotPanesItem`, distinct from the real `PaneInfo` type).
+// - None of these Zod schemas use .strict(): the server tolerates and
+//   silently strips unknown request keys, including future additive v1
+//   protocol fields. So every plain object allows additional properties
+//   rather than leaving that unsaid (or false), which would make strict
+//   validators hard-reject payloads the server actually accepts.
+// - `.int()` here means a JSON integer, not a JavaScript safe integer: the
+//   ±2^53 bounds zod adds would change the Rust types, so they are dropped.
+// - A record's keys are strings in JSON anyway: `propertyNames` is dropped.
+// - Discriminated unions are emitted as `anyOf`, as they always were.
 //
-// zod-to-json-schema's `definitions` option seeds a call's "already seen"
-// map with named schemas up front (by Zod object identity), so any of them
-// encountered while walking a tree resolve to a `$ref` instead of being
-// inlined. But feeding each entry only its *siblings* (excluding itself) is
-// unsound: `getRefs()` seeds `seen` with the *correct* `#/definitions/<name>`
-// path for every schema passed in `definitions` before any of them are
-// walked — so a schema that's excluded from its own call (because it *is*
-// that call's subject) has no such seeded entry, and if another sibling's
-// forced resolution reaches it first (e.g. resolving `PaneInfo` walks into
-// `agentState: AgentState`), it gets registered under whatever incidental
-// nested path it was first found at (`#/definitions/PaneInfo/properties/
-// agentState`) instead of its own. That produces a corrupted, misdirected
-// `$ref` for that schema's *own* top-level entry — not just an inlined
-// duplicate, an actively wrong document.
-//
-// The reliable fix is a single shared call: resolve all twelve schemas
-// together via `definitions` (self-inclusive is fine — forced resolution
-// always recomputes the real body regardless of what's pre-seeded) against
-// an unrelated placeholder `main`, so every cross-reference resolves
-// consistently regardless of iteration order. Each of the twelve named
-// entries below then republishes the *same* resolved definitions map under
-// its own `$ref`, keeping every entry a self-contained draft-07 document.
-const resolved = zodToJsonSchema(z.unknown(), {
-  $refStrategy: 'root',
-  removeAdditionalStrategy: 'strict',
-  definitions: schemas,
+// Every schema is registered under its name and exported in one call, so
+// any schema reached inside another (PaneInfo inside Snapshot, AgentState
+// inside PaneInfo) becomes a `$ref` to its own definition instead of an
+// inlined, unnamed copy.
+const SAFE = Number.MAX_SAFE_INTEGER;
+const registry = z.registry();
+for (const [name, schema] of Object.entries(schemas)) registry.add(schema, { id: name });
+const exported = z.toJSONSchema(registry, {
+  target: 'draft-7',
+  io: 'input',
+  uri: (id) => `#/definitions/${id}`,
+  override: ({ zodSchema, jsonSchema }) => {
+    const def = zodSchema._zod.def;
+    if (def.type === 'object' && jsonSchema.additionalProperties === undefined) {
+      jsonSchema.additionalProperties = true;
+    }
+    if (jsonSchema.type === 'integer') {
+      if (jsonSchema.maximum === SAFE) delete jsonSchema.maximum;
+      if (jsonSchema.minimum === -SAFE) delete jsonSchema.minimum;
+    }
+    if (def.type === 'record') delete jsonSchema.propertyNames;
+    if (jsonSchema.oneOf) {
+      jsonSchema.anyOf = jsonSchema.oneOf;
+      delete jsonSchema.oneOf;
+    }
+  },
 });
+const resolved = {
+  definitions: Object.fromEntries(
+    Object.entries(exported.schemas).map(([name, { $schema, $id, ...body }]) => [name, body]),
+  ),
+};
 
 const out = {
   $schema: 'http://json-schema.org/draft-07/schema#',
