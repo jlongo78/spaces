@@ -3,6 +3,17 @@
 All notable changes to Spaces are recorded here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## 1.0.11
+
+Security release. Upgrading is recommended for every install.
+
+- The web app now runs on Next.js 16.4.6. 16.4.0, which 1.0.10 shipped
+  with, has two critical remote-code-execution advisories.
+- zod 4 replaces zod 3, which has a memory-exhaustion advisory. The
+  terminal-client protocol and its published JSON Schema are unchanged.
+- Patched releases of hono, @hono/node-server, ws, qs, cross-spawn,
+  protobufjs, body-parser, dompurify, fast-uri, ip-address and semver.
+
 ## 1.0.10
 
 - Spaces no longer takes over a `~/.spaces/spaces.db` that another

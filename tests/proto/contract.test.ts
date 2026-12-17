@@ -1,10 +1,9 @@
 // NOTE: Zod schemas in this codebase do not use .strict() — the server
 // silently strips unknown request keys rather than rejecting them. The
 // exported JSON Schema (scripts/export-protocol-schema.mjs) matches that
-// leniency: it passes `removeAdditionalStrategy: 'strict'` to
-// zod-to-json-schema so every generated object schema allows additional
-// properties instead of emitting the library's default `additionalProperties:
-// false`. This keeps third-party JSON-Schema validators (like Rust
+// leniency: its zod JSON Schema `override` hook marks every plain object
+// schema `additionalProperties: true` instead of leaving it unsaid or
+// false. This keeps third-party JSON-Schema validators (like Rust
 // serde_json) from hard-rejecting payloads the server actually accepts,
 // including future additive v1 protocol fields.
 

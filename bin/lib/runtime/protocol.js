@@ -122,7 +122,9 @@ const Request = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
-const OkResponse = z.object({ id: z.string(), result: z.unknown() });
+// zod 3 treated a z.unknown() key as optional; zod 4 requires it. A reply
+// with nothing to return omits `result`, so say optional outright.
+const OkResponse = z.object({ id: z.string(), result: z.unknown().optional() });
 
 const ErrResponse = z.object({
   id: z.string(),
