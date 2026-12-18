@@ -54,6 +54,12 @@ function ResizablePaneGrid({ panes, renderPane }: {
   for (let i = 0; i < panes.length; i += cols) {
     rows.push(panes.slice(i, i + cols));
   }
+  // The panel library reads a bare number as pixels, so the minimums are
+  // percentages: no pane can be dragged down to a sliver. A row holds at
+  // most three panes (45%); rows have no limit, so their minimum shrinks
+  // once 15% each would no longer fit.
+  const colMinSize = '15%';
+  const rowMinSize = `${Math.min(15, Math.floor(100 / rows.length))}%`;
 
   return (
     <PanelGroup orientation="vertical" className="flex-1 p-1">
@@ -64,7 +70,7 @@ function ResizablePaneGrid({ panes, renderPane }: {
               <div className="w-8 h-0.5 rounded-full bg-zinc-700 group-hover:bg-zinc-500 group-active:bg-indigo-500 transition-colors" />
             </PanelResizeHandle>
           )}
-          <Panel minSize={15}>
+          <Panel minSize={rowMinSize}>
             {row.length === 1 ? (
               <div className="h-full p-0.5">
                 <SortablePane id={row[0].id}>
@@ -80,7 +86,7 @@ function ResizablePaneGrid({ panes, renderPane }: {
                         <div className="h-8 w-0.5 rounded-full bg-zinc-700 group-hover:bg-zinc-500 group-active:bg-indigo-500 transition-colors" />
                       </PanelResizeHandle>
                     )}
-                    <Panel minSize={15}>
+                    <Panel minSize={colMinSize}>
                       <div className="h-full p-0.5">
                         <SortablePane id={pane.id}>
                           {(dragHandleProps) => renderPane(pane, dragHandleProps)}
